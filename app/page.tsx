@@ -36,6 +36,8 @@ import {
   Wind,
   Clock,
   PackageCheck,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 type Product = {
@@ -119,7 +121,16 @@ export default function Home() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
-  const [promotions, setPromotions] = useState<Promotion[]>([]);
+ const [promotions, setPromotions] = useState<Promotion[]>([]);
+const [secondaryPromotions, setSecondaryPromotions] = useState<Promotion[]>([]);
+
+  const [activePromotionIndex, setActivePromotionIndex] = useState(0);
+  const [previousPromotionIndex, setPreviousPromotionIndex] = useState<number | null>(null);
+  const [isPromotionSliding, setIsPromotionSliding] = useState(false);
+  // Lower promotion carousel
+  const [activeSecondaryIndex, setActiveSecondaryIndex] = useState(0);
+  const [previousSecondaryIndex, setPreviousSecondaryIndex] = useState<number | null>(null);
+  const [isSecondarySliding, setIsSecondarySliding] = useState(false);
 
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState("");
@@ -150,6 +161,73 @@ useEffect(() => {
   return () => subscription.unsubscribe();
 }, []);
 
+// Promotion slide transition
+const slideToPromotion = useCallback(
+  (nextIndex: number) => {
+    if (
+      promotions.length <= 1 ||
+      nextIndex === activePromotionIndex ||
+      isPromotionSliding
+    ) {
+      return;
+    }
+
+    setPreviousPromotionIndex(activePromotionIndex);
+    setActivePromotionIndex(nextIndex);
+    setIsPromotionSliding(true);
+  },
+  [promotions.length, activePromotionIndex, isPromotionSliding]
+);
+
+// Lower promotion slide transition
+const slideToSecondaryPromotion = useCallback(
+  (nextIndex: number) => {
+    if (
+      secondaryPromotions.length <= 1 ||
+      nextIndex === activeSecondaryIndex ||
+      isSecondarySliding
+    ) {
+      return;
+    }
+
+    setPreviousSecondaryIndex(activeSecondaryIndex);
+    setActiveSecondaryIndex(nextIndex);
+    setIsSecondarySliding(true);
+  },
+  [secondaryPromotions.length, activeSecondaryIndex, isSecondarySliding]
+);
+
+// Automatic promotion slider
+useEffect(() => {
+  if (promotions.length <= 1) return;
+
+  const interval = setInterval(() => {
+    const nextIndex = (activePromotionIndex + 1) % promotions.length;
+    slideToPromotion(nextIndex);
+  }, 5000);
+
+  return () => clearInterval(interval);
+},
+
+[promotions.length, activePromotionIndex, slideToPromotion]);
+
+// Automatic lower promotion slider
+useEffect(() => {
+  if (secondaryPromotions.length <= 1) return;
+
+  const interval = setInterval(() => {
+    const nextIndex =
+      (activeSecondaryIndex + 1) % secondaryPromotions.length;
+
+    slideToSecondaryPromotion(nextIndex);
+  }, 5000);
+
+  return () => clearInterval(interval);
+}, [
+  secondaryPromotions.length,
+  activeSecondaryIndex,
+  slideToSecondaryPromotion,
+]);
   // Scroll reveal animations
   useEffect(() => {
     const root = document.documentElement;
@@ -217,34 +295,46 @@ useEffect(() => {
 
     try {
       const [
-        productsResult,
-        brandsResult,
-        promotionsResult,
-      ] = await Promise.all([
-        supabase
-          .from("products")
-          .select(
-            "id, name, category, brand, sku, price, stock_quantity, image_url, is_active, is_featured, created_at"
-          )
-          .eq("is_active", true)
-          .order("is_featured", { ascending: false })
-          .order("created_at", { ascending: false }),
+  productsResult,
+  brandsResult,
+  heroPromotionsResult,
+  secondaryPromotionsResult,
+] = await Promise.all([
+  supabase
+    .from("products")
+    .select(
+      "id, name, category, brand, sku, price, stock_quantity, image_url, is_active, is_featured, created_at"
+    )
+    .eq("is_active", true)
+    .order("is_featured", { ascending: false })
+    .order("created_at", { ascending: false }),
 
-        supabase
-          .from("brands")
-          .select("id, name, slug, categories, is_active, logo_url")
-          .eq("is_active", true)
-          .order("name", { ascending: true }),
+  supabase
+    .from("brands")
+    .select("id, name, slug, categories, is_active, logo_url")
+    .eq("is_active", true)
+    .order("name", { ascending: true }),
 
-        supabase
-          .from("promotions")
-          .select(
-            "id, title, description, discount_label, image_url, button_text, button_url"
-          )
-          .eq("is_active", true)
-          .order("created_at", { ascending: false }),
-      ]);
+  // Main hero promotions
+  supabase
+    .from("promotions")
+    .select(
+      "id, title, description, discount_label, image_url, button_text, button_url"
+    )
+    .eq("is_active", true)
+    .eq("placement", "hero")
+    .order("created_at", { ascending: false }),
 
+  // Lower carousel promotions
+  supabase
+    .from("promotions")
+    .select(
+      "id, title, description, discount_label, image_url, button_text, button_url"
+    )
+    .eq("is_active", true)
+    .eq("placement", "secondary")
+    .order("created_at", { ascending: false }),
+]);
       if (productsResult.error) throw productsResult.error;
 
       if (brandsResult.error) {
@@ -254,12 +344,19 @@ useEffect(() => {
         setBrands(brandsResult.data ?? []);
       }
 
-      if (promotionsResult.error) {
-        console.error("Failed to fetch promotions:", promotionsResult.error);
-        setPromotions([]);
-      } else {
-        setPromotions(promotionsResult.data ?? []);
-      }
+      if (heroPromotionsResult.error) {
+  console.error("Failed to fetch hero promotions:", heroPromotionsResult.error);
+  setPromotions([]);
+} else {
+  setPromotions(heroPromotionsResult.data ?? []);
+}
+
+if (secondaryPromotionsResult.error) {
+  console.error("Failed to fetch secondary promotions:", secondaryPromotionsResult.error);
+  setSecondaryPromotions([]);
+} else {
+  setSecondaryPromotions(secondaryPromotionsResult.data ?? []);
+}
 
       const formattedProducts: Product[] = (
         productsResult.data ?? []
@@ -400,21 +497,67 @@ useEffect(() => {
     setActiveBrand("All Brands");
   };
 
+  const activePromotion = promotions[activePromotionIndex] ?? promotions[0];
+
+  const renderPromotionSlide = (
+  promotion: Promotion,
+  animationClass: string,
+  onAnimationEnd?: () => void
+) => (
+  <div
+    className={`absolute inset-0 ${animationClass}`}
+    onAnimationEnd={onAnimationEnd}
+  >
+    <img
+      src={promotion.image_url || FALLBACK_IMAGE}
+      alt={promotion.title}
+      className="absolute inset-0 h-full w-full object-cover"
+    />
+
+    <div className="absolute inset-0 bg-gradient-to-r from-[#0a1c32]/90 via-[#102746]/60 to-transparent" />
+
+    <div className="relative z-10 flex min-h-[340px] max-w-3xl flex-col justify-center px-6 py-8 sm:min-h-[380px] sm:px-12 lg:min-h-[430px] lg:px-16">
+      <span className="mb-6 flex w-fit items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold tracking-widest text-white backdrop-blur">
+        <Zap size={15} />
+        {promotion.discount_label || "SPECIAL OFFER"}
+      </span>
+
+      <h1 className="max-w-2xl text-3xl font-black leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
+        {promotion.title}
+      </h1>
+
+      <p className="mt-6 max-w-lg text-sm leading-7 text-gray-200 sm:text-base">
+        {promotion.description}
+      </p>
+
+      <a
+        href={promotion.button_url?.trim() || "/products"}
+        className="group mt-8 inline-flex w-fit items-center gap-3 rounded-md bg-[#1769e0] px-7 py-4 text-sm font-bold text-white transition hover:-translate-y-1 hover:bg-blue-500"
+      >
+        {promotion.button_text || "Shop Now"}
+        <ArrowRight
+          size={18}
+          className="transition group-hover:translate-x-1"
+        />
+      </a>
+    </div>
+  </div>
+);
+
   return (
     <main className="min-h-screen overflow-x-clip bg-white text-[#172033]">
-      {/* Announcement bar */}
-      <div className="relative overflow-hidden bg-[#102746] px-4 py-2.5 text-center text-[11px] font-medium tracking-wide text-white sm:text-xs">
-        <span className="announcement-shimmer">
-          Discover quality electronics and appliances at SONAMA WILLS STORE.
-          <span className="ml-2 text-blue-200">
-            Shop your favourites today.
-          </span>
-        </span>
-      </div>
+   {/* Announcement bar */}
+    <div className="relative overflow-hidden bg-[#7B1E26] px-4 py-2.5 text-center text-[11px] font-medium tracking-wide text-white sm:text-xs">
+      <span className="announcement-shimmer">
+        Christmas Special
+        <span className="mx-2 text-[#D9B56D]">|</span>
+        Celebrate the season with exclusive offers at SONAMA WILLS STORE.
+      </span>
+    </div>
 
       {/* Header */}
       <header className="sticky top-0 z-[100] border-b border-gray-100 bg-white/95 shadow-sm backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1500px] items-center gap-2 px-3 py-3 sm:gap-5 sm:px-8 sm:py-4 lg:px-12">
+        <div className="mx-auto flex max-w-[1500px] items-center gap-2 px-3 py-2 sm:gap-5 sm:px-8 sm:py-2.5 lg:px-12">
           <a
             href="/"
             className="shrink-0 transition-transform duration-300 hover:scale-[1.02]"
@@ -422,7 +565,7 @@ useEffect(() => {
             <img
               src="/images/logo3.png"
               alt="SONAMA WILLS - Home of All Appliances"
-              className="h-16 w-auto max-w-[220px] object-contain sm:h-20 sm:max-w-[280px]"
+              className="h-12 w-auto max-w-[180px] object-contain sm:h-14 sm:max-w-[220px]"
             />
           </a>
 
@@ -496,7 +639,7 @@ useEffect(() => {
           <div className="mx-auto flex max-w-[1500px] items-center gap-8 px-12">
             <a
               href="/"
-              className="nav-link-active border-b-[3px] border-[#1769e0] py-4 text-xs font-bold text-[#1769e0]"
+              className="nav-link-active border-b-[3px] border-[#1769e0] py-3 text-xs font-bold text-[#1769e0]"
             >
               HOME
             </a>
@@ -599,88 +742,77 @@ useEffect(() => {
           </div>
         )}
       </header>
+{/* Dynamic Promotion Hero */}
+<section className="mx-auto max-w-[1500px] px-4 pt-3 sm:px-8 lg:px-12 lg:pt-4">
+  <div className="relative min-h-[340px] overflow-hidden rounded-xl bg-[#102746] sm:min-h-[380px] lg:min-h-[430px]">
 
-      {/* Hero */}
-      <section className="mx-auto max-w-[1500px] px-4 pt-5 sm:px-8 lg:px-12 lg:pt-8">
-        <div className="hero-section relative min-h-[430px] overflow-hidden rounded-xl bg-[#102746] sm:min-h-[500px] lg:min-h-[570px]">
-          <img
-            src={FALLBACK_IMAGE}
-            alt="Modern television in a stylish living room"
-            className="hero-image absolute inset-0 h-full w-full object-cover"
+   {/* Previous promotion slides out to the left */}
+{previousPromotionIndex !== null &&
+  promotions[previousPromotionIndex] &&
+  renderPromotionSlide(
+    promotions[previousPromotionIndex],
+    "hero-slide-out-left",
+    () => {
+      setPreviousPromotionIndex(null);
+      setIsPromotionSliding(false);
+    }
+  )}
+
+{/* Active promotion slides in from the right */}
+{activePromotion &&
+  renderPromotionSlide(
+    activePromotion,
+    isPromotionSliding ? "hero-slide-in-right" : ""
+  )}
+
+    {/* Previous and next buttons */}
+    {promotions.length > 1 && (
+      <>
+        <button
+          onClick={() =>
+            slideToPromotion(
+              (activePromotionIndex - 1 + promotions.length) % promotions.length
+            )
+          }
+          aria-label="Previous promotion"
+          className="absolute left-4 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/20 text-white/70 opacity-50 backdrop-blur-sm transition-all duration-300 hover:border-white/30 hover:bg-black/50 hover:text-white hover:opacity-100"
+        >
+          <ChevronLeft size={22} />
+        </button>
+
+        <button
+          onClick={() =>
+            slideToPromotion(
+              (activePromotionIndex + 1) % promotions.length
+            )
+          }
+          aria-label="Next promotion"
+          className="absolute right-4 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/20 text-white/70 opacity-50 backdrop-blur-sm transition-all duration-300 hover:border-white/30 hover:bg-black/50 hover:text-white hover:opacity-100"
+        >
+          <ChevronRight size={22} />
+        </button>
+      </>
+    )}
+
+    {/* Slide indicators */}
+    {promotions.length > 1 && (
+      <div className="absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 gap-2">
+        {promotions.map((promotion, index) => (
+          <button
+            key={promotion.id}
+            onClick={() => slideToPromotion(index)}
+            aria-label={`Go to promotion ${index + 1}`}
+            className={`h-2 rounded-full transition-all ${
+              activePromotionIndex === index
+                ? "w-8 bg-white"
+                : "w-2 bg-white/50"
+            }`}
           />
-
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0a1c32] via-[#102746]/90 to-[#102746]/10" />
-
-          <div className="hero-glow pointer-events-none absolute -right-20 top-10 h-80 w-80 rounded-full bg-blue-400/20 blur-[100px]" />
-
-          <div className="relative z-10 flex min-h-[430px] max-w-3xl flex-col justify-center px-6 py-14 sm:min-h-[500px] sm:px-12 lg:min-h-[570px] lg:px-16">
-            <span className="hero-content hero-delay-1 mb-6 flex w-fit items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-[10px] font-bold tracking-[0.2em] text-blue-100 backdrop-blur sm:text-xs">
-              <Zap size={14} />
-              UPGRADE YOUR EVERYDAY
-            </span>
-
-            <h1 className="hero-content hero-delay-2 max-w-2xl text-4xl font-black leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-[68px]">
-              Make Every
-              <br />
-              Moment Better
-              <br />
-              <span className="text-[#70b2ff]">With Great Tech.</span>
-            </h1>
-
-            <p className="hero-content hero-delay-3 mt-6 max-w-lg text-sm leading-7 text-gray-200 sm:text-base sm:leading-8">
-              Explore televisions, refrigerators, washing machines and
-              quality home appliances for a more comfortable lifestyle.
-            </p>
-
-            <div className="hero-content hero-delay-4 mt-8 flex flex-wrap gap-3">
-              <a
-                href="#shop"
-                className="group inline-flex items-center gap-3 rounded-md bg-[#1769e0] px-7 py-4 text-sm font-bold text-white shadow-lg shadow-blue-950/20 transition duration-300 hover:-translate-y-1 hover:bg-blue-500 hover:shadow-blue-500/30"
-              >
-                Shop Now
-                <ArrowRight
-                  size={18}
-                  className="transition-transform duration-300 group-hover:translate-x-1"
-                />
-              </a>
-
-              <a
-                href="#categories"
-                className="inline-flex items-center gap-2 rounded-md border border-white/40 px-7 py-4 text-sm font-bold text-white transition duration-300 hover:-translate-y-1 hover:bg-white/10"
-              >
-                Explore Categories
-              </a>
-            </div>
-
-            <div className="hero-content hero-delay-4 mt-10 flex flex-wrap gap-6 text-xs font-medium text-gray-200">
-              <span className="flex items-center gap-2">
-                <ShieldCheck size={17} className="text-blue-300" />
-                Quality-focused shopping
-              </span>
-
-              <span className="flex items-center gap-2">
-                <Truck size={17} className="text-blue-300" />
-                Delivery options
-              </span>
-            </div>
-          </div>
-
-          <div className="hero-floating absolute bottom-8 right-8 hidden max-w-[210px] rounded-xl border border-white/20 bg-white/10 p-5 text-white backdrop-blur-md xl:block">
-            <p className="text-xs text-blue-100">SONAMA WILLS STORE</p>
-
-            <p className="mt-2 text-lg font-bold">
-              Better choices for your home.
-            </p>
-
-            <a
-              href="#categories"
-              className="mt-4 inline-flex items-center gap-2 text-xs font-bold"
-            >
-              Explore now <ArrowUpRight size={15} />
-            </a>
-          </div>
-        </div>
-      </section>
+        ))}
+      </div>
+    )}
+  </div>
+</section>
 
       {/* Service benefits */}
       <section
@@ -1167,124 +1299,158 @@ useEffect(() => {
         </div>
       </section>
 
-      {/* Premium Promotions */}
-      {promotions.length > 0 && (
-        <section className="mx-auto max-w-[1500px] px-4 py-14 sm:px-8 lg:px-12 lg:py-20">
-          <div data-reveal className="mb-9 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#1769e0]">
-                Exclusive store offers
-              </p>
+     {/* Secondary Promotion Carousel */}
+{secondaryPromotions.length > 0 && (
+  <section className="mx-auto max-w-[1500px] px-4 py-12 sm:px-8 lg:px-12 lg:py-16">
+    <div data-reveal className="mb-7 flex items-end justify-between gap-4">
+      <div>
+        <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#1769e0]">
+          Exclusive store offers
+        </p>
 
-              <h2 className="mt-3 text-3xl font-black tracking-tight text-[#142d4e] sm:text-4xl">
-                Offers Worth Exploring.
-              </h2>
+        <h2 className="mt-2 text-2xl font-black tracking-tight text-[#142d4e] sm:text-3xl">
+          Offers Worth Exploring.
+        </h2>
 
-              <p className="mt-3 max-w-lg text-sm leading-7 text-gray-500">
-                Discover our latest promotions and find something special
-                for your home.
-              </p>
-            </div>
+        <p className="mt-2 text-sm text-gray-500">
+          Discover more deals and special offers from our store.
+        </p>
+      </div>
 
-            <a
-              href="/products"
-              className="group inline-flex items-center gap-2 text-sm font-bold text-[#1769e0] transition hover:text-blue-800"
-            >
-              Explore Store
-              <ArrowUpRight
-                size={17}
-                className="transition group-hover:translate-x-1 group-hover:-translate-y-1"
-              />
-            </a>
-          </div>
-
-          <div
-            data-reveal
-            className="reveal-stagger grid grid-cols-1 gap-6 md:grid-cols-2"
+      {secondaryPromotions.length > 1 && (
+        <div className="flex shrink-0 gap-2">
+          <button
+            onClick={() =>
+              slideToSecondaryPromotion(
+                (activeSecondaryIndex - 1 + secondaryPromotions.length) %
+                  secondaryPromotions.length
+              )
+            }
+            disabled={isSecondarySliding}
+            aria-label="Previous offer"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 text-[#142d4e] transition hover:border-[#1769e0] hover:bg-blue-50 disabled:opacity-50"
           >
-            {promotions.map((promotion, index) => {
-              const destination = promotion.button_url?.trim() || "/products";
-              const isExternal = /^https?:\/\//i.test(destination);
+            <ChevronLeft size={20} />
+          </button>
 
-              return (
-                <article
-                  key={promotion.id}
-                  className={`promotion-card group relative isolate min-h-[370px] overflow-hidden rounded-[24px] bg-[#102746] shadow-lg transition duration-500 hover:-translate-y-2 hover:shadow-2xl sm:min-h-[430px] ${
-                    promotions.length === 1 ? "md:col-span-2" : ""
-                  }`}
-                >
-                  {promotion.image_url && (
-                    <img
-                      src={promotion.image_url}
-                      alt={promotion.title}
-                      loading="lazy"
-                      className="promotion-image absolute inset-0 h-full w-full object-cover object-center transition-transform duration-1000 group-hover:scale-110"
-                    />
+          <button
+            onClick={() =>
+              slideToSecondaryPromotion(
+                (activeSecondaryIndex + 1) % secondaryPromotions.length
+              )
+            }
+            disabled={isSecondarySliding}
+            aria-label="Next offer"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 text-[#142d4e] transition hover:border-[#1769e0] hover:bg-blue-50 disabled:opacity-50"
+          >
+            <ChevronRight size={20} />
+          </button>
+        </div>
+      )}
+    </div>
+
+    <div className="relative min-h-[280px] overflow-hidden rounded-2xl bg-[#102746] shadow-xl sm:min-h-[320px]">
+
+      {/* Previous slide */}
+      {previousSecondaryIndex !== null &&
+        secondaryPromotions[previousSecondaryIndex] && (
+          <div
+            className="absolute inset-0 hero-slide-out-left"
+            onAnimationEnd={() => {
+              setPreviousSecondaryIndex(null);
+              setIsSecondarySliding(false);
+            }}
+          >
+            <img
+              src={
+                secondaryPromotions[previousSecondaryIndex].image_url ||
+                FALLBACK_IMAGE
+              }
+              alt={secondaryPromotions[previousSecondaryIndex].title}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+
+            <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/35 to-transparent" />
+          </div>
+        )}
+
+      {/* Active slide */}
+      {secondaryPromotions[activeSecondaryIndex] && (
+        <div
+          key={secondaryPromotions[activeSecondaryIndex].id}
+          className={`absolute inset-0 ${
+            isSecondarySliding ? "hero-slide-in-right" : ""
+          }`}
+        >
+          {(() => {
+            const promotion = secondaryPromotions[activeSecondaryIndex];
+            const destination = promotion.button_url?.trim() || "/products";
+            const isExternal = /^https?:\/\//i.test(destination);
+
+            return (
+              <>
+                <img
+                  src={promotion.image_url || FALLBACK_IMAGE}
+                  alt={promotion.title}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+
+                <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/35 to-transparent" />
+
+                <div className="relative z-10 flex min-h-[280px] max-w-2xl flex-col items-start justify-center px-6 py-8 sm:min-h-[320px] sm:px-12">
+                  {promotion.discount_label && (
+                    <span className="rounded-full border border-white/30 bg-white/15 px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-white backdrop-blur">
+                      {promotion.discount_label}
+                    </span>
                   )}
 
-                  {/* Image overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/35 to-black/10 transition duration-500 group-hover:from-black/75" />
+                  <h3 className="mt-5 max-w-xl text-2xl font-black leading-tight text-white sm:text-3xl lg:text-4xl">
+                    {promotion.title}
+                  </h3>
 
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
+                  {promotion.description && (
+                    <p className="mt-3 max-w-md text-xs leading-6 text-gray-200 sm:text-sm">
+                      {promotion.description}
+                    </p>
+                  )}
 
-                  {/* Decorative elements */}
-                  <div className="promotion-orbit pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full border border-white/15 transition duration-700 group-hover:scale-125" />
-
-                  <div className="pointer-events-none absolute -bottom-20 -left-20 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl" />
-
-                  <div className="relative flex min-h-[370px] max-w-2xl flex-col items-start justify-center px-7 py-10 sm:min-h-[430px] sm:px-12 sm:py-14">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="rounded-full border border-white/25 bg-white/10 px-4 py-2 text-[9px] font-bold uppercase tracking-[0.2em] text-white backdrop-blur-md sm:text-[10px]">
-                         EXCLUSIVE
-                      </span>
-
-                      {promotion.discount_label && (
-                        <span className="rounded-full bg-[#1769e0] px-4 py-2 text-[10px] font-black uppercase tracking-wider text-white shadow-lg">
-                          {promotion.discount_label}
-                        </span>
-                      )}
-                    </div>
-
-                    <h3 className="mt-7 max-w-xl text-3xl font-black leading-[1.12] tracking-tight text-white sm:text-4xl lg:text-5xl">
-                      {promotion.title}
-                    </h3>
-
-                    {promotion.description && (
-                      <p className="mt-5 max-w-md text-sm leading-7 text-gray-200 sm:text-base">
-                        {promotion.description}
-                      </p>
-                    )}
-
-                    <a
-                      href={destination}
-                      target={isExternal ? "_blank" : undefined}
-                      rel={isExternal ? "noopener noreferrer" : undefined}
-                      className="group/button mt-8 inline-flex items-center gap-4 rounded-lg bg-white px-6 py-4 text-xs font-extrabold text-[#142d4e] shadow-xl transition duration-300 hover:-translate-y-1 hover:bg-[#1769e0] hover:text-white sm:px-7 sm:text-sm"
-                    >
-                      {promotion.button_text || "Shop Now"}
-
-                      <ArrowUpRight
-                        size={18}
-                        className="transition duration-300 group-hover/button:translate-x-1 group-hover/button:-translate-y-1"
-                      />
-                    </a>
-
-                    <div className="mt-10 flex items-center gap-3">
-                      <span className="h-[2px] w-10 bg-[#70b2ff]" />
-
-                      <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/70">
-                        {String(index + 1).padStart(2, "0")} /{" "}
-                        {String(promotions.length).padStart(2, "0")}
-                      </span>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+                  <a
+                    href={destination}
+                    target={isExternal ? "_blank" : undefined}
+                    rel={isExternal ? "noopener noreferrer" : undefined}
+                    className="mt-5 inline-flex items-center gap-3 rounded-md bg-white px-5 py-3 text-xs font-bold text-[#142d4e] transition hover:-translate-y-1 hover:bg-[#1769e0] hover:text-white sm:text-sm"
+                  >
+                    {promotion.button_text || "Shop Now"}
+                    <ArrowUpRight size={17} />
+                  </a>
+                </div>
+              </>
+            );
+          })()}
+        </div>
       )}
 
+      {/* Slide indicators */}
+      {secondaryPromotions.length > 1 && (
+        <div className="absolute bottom-4 right-5 z-20 flex items-center gap-2">
+          {secondaryPromotions.map((promotion, index) => (
+            <button
+              key={promotion.id}
+              onClick={() => slideToSecondaryPromotion(index)}
+              disabled={isSecondarySliding}
+              aria-label={`Go to offer ${index + 1}`}
+              className={`h-2 rounded-full transition-all duration-300 ${
+                activeSecondaryIndex === index
+                  ? "w-8 bg-white"
+                  : "w-2 bg-white/50"
+              }`}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  </section>
+)}
       {/* Why choose us */}
       <section
         id="why-us"
@@ -1598,6 +1764,41 @@ useEffect(() => {
             transform: scale(1.15);
           }
         }
+
+        .hero-slide-in-right {
+  animation: heroSlideInRight 750ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  z-index: 2;
+}
+
+.hero-slide-out-left {
+  animation: heroSlideOutLeft 750ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  z-index: 1;
+}
+
+@keyframes heroSlideInRight {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes heroSlideOutLeft {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide-in-right,
+  .hero-slide-out-left {
+    animation-duration: 1ms;
+  }
+}
 
         /* Announcement shimmer */
         .announcement-shimmer {
