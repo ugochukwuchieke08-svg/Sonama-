@@ -1632,6 +1632,24 @@ if (secondaryPromotionsResult.error) {
   </div>
 </footer>
 
+{/* Floating WhatsApp Button */}
+<a
+  href="https://wa.me/2348068407634?text=Hello%20SONAMA%20WILLS%20STORE%2C%20I%20need%20assistance."
+  target="_blank"
+  rel="noopener noreferrer"
+  aria-label="Chat with SONAMA WILLS on WhatsApp"
+  className="fixed bottom-6 right-5 z-[120] flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-xl shadow-green-900/20 transition-all duration-300 hover:scale-110 hover:bg-[#20BA5A] sm:bottom-8 sm:right-8 sm:h-16 sm:w-16"
+>
+  <svg
+    viewBox="0 0 32 32"
+    fill="currentColor"
+    className="h-8 w-8 sm:h-9 sm:w-9"
+    aria-hidden="true"
+  >
+    <path d="M16.02 3C8.85 3 3.02 8.82 3.02 15.99c0 2.29.6 4.53 1.74 6.5L3 29l6.67-1.75a13 13 0 0 0 6.35 1.65h.01c7.17 0 13-5.83 13-13S23.2 3 16.02 3zm0 23.72h-.01a10.7 10.7 0 0 1-5.45-1.49l-.39-.23-3.96 1.04 1.06-3.86-.25-.4a10.7 10.7 0 1 1 9 4.94zm5.88-8.02c-.32-.16-1.9-.94-2.19-1.05-.29-.1-.5-.16-.7.16-.21.31-.8 1.05-.98 1.26-.18.21-.36.23-.68.08-.32-.16-1.34-.49-2.55-1.57-.94-.84-1.57-1.88-1.75-2.2-.18-.31-.02-.48.14-.64.14-.14.32-.36.48-.53.16-.18.21-.31.32-.52.1-.21.05-.4-.03-.56-.08-.16-.7-1.69-.96-2.31-.25-.6-.5-.52-.7-.53h-.6c-.21 0-.55.08-.84.4-.29.31-1.1 1.08-1.1 2.63 0 1.55 1.13 3.05 1.28 3.26.16.21 2.23 3.4 5.4 4.77.76.33 1.35.53 1.81.68.76.24 1.45.2 2 .12.61-.09 1.9-.78 2.17-1.53.27-.76.27-1.4.19-1.54-.08-.14-.29-.22-.61-.38z" />
+  </svg>
+</a>
+
       {/* Cart drawer */}
       <CartDrawer
         isOpen={cartOpen}
